@@ -1,12 +1,22 @@
 import { defineCodec, EmptyCodec } from '../../protocol/codec.js';
 import type { GameReader, GameWriter } from '../../protocol/binary.js';
 import {
+  readHeroDynamic,
+  readHeroSimple,
   readHeroSimpleArray,
+  readItem,
   readItemArray,
+  readSkillNet,
+  writeHeroDynamic,
+  writeHeroSimple,
   writeHeroSimpleArray,
+  writeItem,
   writeItemArray,
+  writeSkillNet,
+  type HeroDynamic,
   type HeroSimple,
   type ItemData,
+  type SkillNet,
 } from './item-protocol.js';
 
 export interface Attr {
@@ -279,4 +289,392 @@ export const GC_HERO_BAG_LIST = defineCodec<HeroSimple[]>(
   785,
   readHeroSimpleArray,
   (writer, heroes) => writeHeroSimpleArray(writer, heroes),
+);
+
+export interface HeadList {
+  headID: number;
+  isActive: number;
+  desc: string;
+  name: string;
+  keepTime: number;
+  camp: number;
+  attr: Attr[];
+}
+
+function writeHeadList(writer: GameWriter, value: HeadList): void {
+  writer.writeI32(value.headID).writeU8(value.isActive)
+    .writeString(value.desc).writeString(value.name)
+    .writeI32(value.keepTime).writeU8(value.camp)
+    .writeArray(value.attr, writeAttr);
+}
+
+function readHeadList(reader: GameReader): HeadList {
+  return {
+    headID: reader.readI32(),
+    isActive: reader.readU8(),
+    desc: reader.readString(),
+    name: reader.readString(),
+    keepTime: reader.readI32(),
+    camp: reader.readU8(),
+    attr: reader.readArray(readAttr),
+  };
+}
+
+export const CG_ROLE_HEAD_QUERY = defineCodec<{ type: number }>(
+  398,
+  reader => ({ type: reader.readU8() }),
+  (writer, value) => writer.writeU8(value.type),
+);
+
+export const CG_ROLE_HEAD_SET = defineCodec<{ id: number; type: number; extra: number }>(
+  399,
+  reader => ({ id: reader.readI32(), type: reader.readU8(), extra: reader.readI32() }),
+  (writer, value) => writer.writeI32(value.id).writeU8(value.type).writeI32(value.extra),
+);
+
+export const GC_ROLE_HEAD_SET = defineCodec<{ id: number; type: number; extra: number }>(
+  950,
+  reader => ({ id: reader.readI32(), type: reader.readU8(), extra: reader.readI32() }),
+  (writer, value) => writer.writeI32(value.id).writeU8(value.type).writeI32(value.extra),
+);
+
+export const GC_ROLE_HEAD_QUERY = defineCodec<{
+  type: number;
+  list: HeadList[];
+  extra: number[];
+  useID: number;
+}>(
+  949,
+  reader => ({
+    type: reader.readU8(),
+    list: reader.readArray(readHeadList),
+    extra: reader.readArray(r => r.readU8()),
+    useID: reader.readI32(),
+  }),
+  (writer, value) => {
+    writer.writeU8(value.type).writeArray(value.list, writeHeadList)
+      .writeArray(value.extra, (w, id) => w.writeU8(id)).writeI32(value.useID);
+  },
+);
+
+export const CG_ROLE_BG_LH_QUERY = new EmptyCodec(391);
+
+export interface BgAndLh {
+  type: number;
+  headList: HeadList[];
+  useID: number;
+}
+
+export const GC_ROLE_BG_LH_QUERY = defineCodec<BgAndLh[]>(
+  942,
+  reader => reader.readArray(r => ({
+    type: r.readU8(),
+    headList: r.readArray(readHeadList),
+    useID: r.readI32(),
+  })),
+  (writer, values) => writer.writeArray(values, (w, value) => {
+    w.writeU8(value.type).writeArray(value.headList, writeHeadList).writeI32(value.useID);
+  }),
+);
+
+export const CG_SKIN_BAG = new EmptyCodec(424);
+
+export const GC_SKIN_BAG = defineCodec<{ type: number; count: number }>(
+  970,
+  reader => ({ type: reader.readU8(), count: reader.readI16() }),
+  (writer, value) => writer.writeU8(value.type).writeI16(value.count),
+);
+
+export interface ChenghaoNet {
+  id: number;
+  name: string;
+  attrs: Attr[];
+  desc: string;
+  isActive: number;
+}
+
+export const GC_CHENGHAO_QUERY = defineCodec<{ list: ChenghaoNet[]; activeID: number }>(
+  683,
+  reader => ({
+    list: reader.readArray(r => ({
+      id: r.readI16(),
+      name: r.readString(),
+      attrs: r.readArray(readAttr),
+      desc: r.readString(),
+      isActive: r.readU8(),
+    })),
+    activeID: reader.readI16(),
+  }),
+  (writer, value) => writer.writeArray(value.list, (w, item) => {
+    w.writeI16(item.id).writeString(item.name)
+      .writeArray(item.attrs, writeAttr)
+      .writeString(item.desc).writeU8(item.isActive);
+  }).writeI16(value.activeID),
+);
+
+export const CG_HERO_BAG_DOTS = new EmptyCodec(217);
+
+export interface HeroBagDotNet {
+  bagIndex: number;
+  isDot: number;
+}
+
+export const GC_HERO_BAG_DOTS = defineCodec<{ dots: HeroBagDotNet[]; bookDot: number }>(
+  782,
+  reader => ({
+    dots: reader.readArray(r => ({ bagIndex: r.readI32(), isDot: r.readU8() })),
+    bookDot: reader.readU8(),
+  }),
+  (writer, value) => writer.writeArray(value.dots, (w, dot) => {
+    w.writeI32(dot.bagIndex).writeU8(dot.isDot);
+  }).writeU8(value.bookDot),
+);
+
+export interface HeroBookMsg {
+  heros: HeroSimple;
+  isDot: number;
+}
+
+export const CG_HERO_BOOK_QUERY_CS = defineCodec<{ campType: number }>(
+  224,
+  reader => ({ campType: reader.readU8() }),
+  (writer, value) => writer.writeU8(value.campType),
+);
+
+export const GC_HERO_BOOK_QUERY_CS = defineCodec<{
+  campType: number;
+  list: HeroBookMsg[];
+  dots: number[];
+  flag: number;
+}>(
+  789,
+  reader => ({
+    campType: reader.readU8(),
+    list: reader.readArray(r => ({
+      heros: readHeroSimple(r),
+      isDot: r.readU8(),
+    })),
+    dots: reader.readArray(r => r.readU8()),
+    flag: reader.readU8(),
+  }),
+  (writer, value) => {
+    writer.writeU8(value.campType)
+      .writeArray(value.list, (w, msg) => {
+        writeHeroSimple(w, msg.heros);
+        w.writeU8(msg.isDot);
+      })
+      .writeArray(value.dots, (w, dot) => w.writeU8(dot))
+      .writeU8(value.flag);
+  },
+);
+
+export const CG_HERO_BAG_DYNAMIC = defineCodec<{ heroId: number; unknown: number }>(
+  218,
+  reader => ({ heroId: reader.readI32(), unknown: reader.readI16() }),
+  (writer, value) => writer.writeI32(value.heroId).writeI16(value.unknown),
+);
+
+export const GC_HERO_BAG_DYNAMIC = defineCodec<{
+  index: number;
+  hero: HeroDynamic;
+  flags: number[];
+}>(
+  783,
+  reader => {
+    const index = reader.readI16();
+    const hero = readHeroDynamic(reader);
+    const flags: number[] = [];
+    for (let i = 0; i < 7; i += 1) flags.push(reader.readU8());
+    return { index, hero, flags };
+  },
+  (writer, value) => {
+    writer.writeI16(value.index);
+    writeHeroDynamic(writer, value.hero);
+    for (let index = 0; index < 7; index += 1) writer.writeU8(value.flags[index] ?? 0);
+  },
+);
+
+export const CG_HERO_BAG_STATIC = defineCodec<{ heroId: number; unknown: number }>(
+  221,
+  reader => ({ heroId: reader.readI32(), unknown: reader.readU8() }),
+  (writer, value) => writer.writeI32(value.heroId).writeU8(value.unknown),
+);
+
+export interface HeroStaticNet {
+  id: number;
+  name: string;
+  body: number;
+  job: number;
+  normalAtkID: number;
+  skillList: SkillNet[];
+  beSkill: SkillNet[];
+  weightLv: number;
+  skin: number;
+}
+
+export const GC_HERO_BAG_STATIC = defineCodec<HeroStaticNet>(
+  787,
+  reader => ({
+    id: reader.readI32(),
+    name: reader.readString(),
+    body: reader.readI32(),
+    job: reader.readU8(),
+    normalAtkID: reader.readI32(),
+    skillList: reader.readArray(readSkillNet),
+    beSkill: reader.readArray(readSkillNet),
+    weightLv: reader.readU8(),
+    skin: reader.readU8(),
+  }),
+  (writer, value) => {
+    writer.writeI32(value.id).writeString(value.name).writeI32(value.body)
+      .writeU8(value.job).writeI32(value.normalAtkID)
+      .writeArray(value.skillList, writeSkillNet)
+      .writeArray(value.beSkill, writeSkillNet)
+      .writeU8(value.weightLv).writeU8(value.skin);
+  },
+);
+
+export const GC_HERO_CAP_QUERY = defineCodec<{ capNum: number; buyZuanshi: number }>(
+  791,
+  reader => ({ capNum: reader.readI16(), buyZuanshi: reader.readI32() }),
+  (writer, value) => writer.writeI16(value.capNum).writeI32(value.buyZuanshi),
+);
+
+export const GC_FUWEN_BAG_LIST = defineCodec<ItemData[]>(
+  752,
+  readItemArray,
+  (writer, items) => writeItemArray(writer, items),
+);
+
+export interface XyGmGridNet {
+  index: number;
+  heroes: HeroSimple[];
+  oldLV: number;
+  leftTime: number;
+}
+
+export const CG_XINGYAOMEN_GONGMING_QUERY = new EmptyCodec(147);
+
+export const CG_XINGYAOMEN_GONGMING_OPEN_QUERY = defineCodec<{ type: number }>(
+  54,
+  reader => ({ type: reader.readU8() }),
+  (writer, value) => writer.writeU8(value.type),
+);
+
+export const GC_XINGYAOMEN_GONGMING_OPEN_QUERY = defineCodec<{ item: ItemData; num: number }>(
+  570,
+  reader => ({ item: readItem(reader), num: reader.readI32() }),
+  (writer, value) => {
+    writeItem(writer, value.item);
+    writer.writeI32(value.num);
+  },
+);
+
+export const GC_XINGYAOMEN_GONGMING_QUERY = defineCodec<{
+  grids: XyGmGridNet[];
+  param: number;
+  heroes: HeroSimple[];
+  item: ItemData;
+}>(
+  573,
+  reader => ({
+    grids: reader.readArray(r => ({
+      index: r.readI16(),
+      heroes: readHeroSimpleArray(r),
+      oldLV: r.readI16(),
+      leftTime: r.readI32(),
+    })),
+    param: reader.readI16(),
+    heroes: readHeroSimpleArray(reader),
+    item: readItem(reader),
+  }),
+  (writer, value) => {
+    writer.writeArray(value.grids, (w, grid) => {
+      w.writeI16(grid.index);
+      writeHeroSimpleArray(w, grid.heroes);
+      w.writeI16(grid.oldLV).writeI32(grid.leftTime);
+    }).writeI16(value.param);
+    writeHeroSimpleArray(writer, value.heroes);
+    writeItem(writer, value.item);
+  },
+);
+
+export const CG_SKIN_HERO_V2 = defineCodec<{ param: number }>(
+  1296,
+  reader => ({ param: reader.readI32() }),
+  (writer, value) => writer.writeI32(value.param),
+);
+
+export interface SkinNet {
+  id: number;
+  heroName: string;
+  name: string;
+  desc: string;
+  head: number;
+  body: number;
+  icon: number;
+  camp: number;
+  order: number;
+  type: number;
+  upID: number;
+  attrs: Attr[];
+  fenjie: ItemData[];
+  upAddExp: number;
+  upNeedExp: number;
+  ronghe: number;
+  quality: number;
+  activate_type: number;
+  activate_item: number;
+}
+
+export interface SkinBagNet {
+  data: SkinNet;
+  ind: number;
+  isOn: number;
+}
+
+export const GC_SKIN_HERO_V2 = defineCodec<{ list: SkinBagNet[]; param: number }>(
+  1297,
+  reader => ({
+    list: reader.readArray(r => ({
+      data: {
+        id: r.readI32(),
+        heroName: r.readString(),
+        name: r.readString(),
+        desc: r.readString(),
+        head: r.readI32(),
+        body: r.readI32(),
+        icon: r.readI32(),
+        camp: r.readI32(),
+        order: r.readI32(),
+        type: r.readU8(),
+        upID: r.readI32(),
+        attrs: r.readArray(readAttr),
+        fenjie: readItemArray(r),
+        upAddExp: r.readI32(),
+        upNeedExp: r.readI32(),
+        ronghe: r.readU8(),
+        quality: r.readU8(),
+        activate_type: r.readI32(),
+        activate_item: r.readI32(),
+      },
+      ind: r.readI32(),
+      isOn: r.readU8(),
+    })),
+    param: reader.readI32(),
+  }),
+  (writer, value) => {
+    writer.writeArray(value.list, (w, bag) => {
+      const d = bag.data;
+      w.writeI32(d.id).writeString(d.heroName).writeString(d.name).writeString(d.desc)
+        .writeI32(d.head).writeI32(d.body).writeI32(d.icon).writeI32(d.camp)
+        .writeI32(d.order).writeU8(d.type).writeI32(d.upID)
+        .writeArray(d.attrs, writeAttr)
+        .writeArray(d.fenjie, (w2, item) => writeItem(w2, item))
+        .writeI32(d.upAddExp).writeI32(d.upNeedExp)
+        .writeU8(d.ronghe).writeU8(d.quality)
+        .writeI32(d.activate_type).writeI32(d.activate_item);
+      w.writeI32(bag.ind).writeU8(bag.isOn);
+    }).writeI32(value.param);
+  },
 );

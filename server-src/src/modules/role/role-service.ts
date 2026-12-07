@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { ConflictError, ValidationError } from '../../shared/errors.js';
 import type { Role, RoleRepository } from '../identity/index.js';
+import { chenghaoEntries } from './resource-catalog.js';
 
 export const ROLE_ATTR = Object.freeze({
   LEVEL: 1,
@@ -54,6 +55,8 @@ export class RoleService {
       headId: 105004,
       headFrameId: 6001,
       bodyId: 105004,
+      titleId: 7001,
+      titleName: '初出茅庐',
     };
   }
 
@@ -107,6 +110,24 @@ export class RoleService {
 
   async prepareForLogin(role: Role): Promise<void> {
     this.applyDeveloperTemplate(role);
+    await this.roles.save(role);
+  }
+
+  /** Persists an appearance change (head 1, frame 2, body 3, title 4, mascot/skin 5). */
+  async updateAppearance(role: Role, id: number, type: number, extra: number): Promise<void> {
+    switch (type) {
+      case 1: role.headId = id; break;
+      case 2: role.headFrameId = id; break;
+      case 3: role.bodyId = id; break;
+      case 4:
+        role.titleId = id;
+        role.titleName = chenghaoEntries().find(entry => entry.id === id)?.name ?? role.titleName;
+        break;
+      case 5:
+        role.bodyId = extra > 0 ? extra : id;
+        break;
+      default: break;
+    }
     await this.roles.save(role);
   }
 

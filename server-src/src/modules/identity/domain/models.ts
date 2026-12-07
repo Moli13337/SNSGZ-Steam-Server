@@ -39,6 +39,8 @@ export interface CreateRoleInput {
     readonly headId: number;
     readonly headFrameId: number;
     readonly bodyId: number;
+    readonly titleId?: number;
+    readonly titleName?: string;
   };
   readonly initialAttributes: Readonly<Record<number, number>>;
 }
